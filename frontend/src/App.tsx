@@ -1,15 +1,25 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider, useAuth } from './auth/AuthProvider.tsx'
-import ProtectedRoute from './auth/ProtectedRoute.jsx'
-import LoginPage from './pages/LoginPage.jsx'
-import OrganizationsPage from './pages/OrganizationsPage.tsx'
-import OrganizationPage from './pages/OrganizationPage.tsx'
-import OrganizationEventPage from './pages/OrganizationEventPage.tsx'
-import OrganizationChallengesAdminPage from './pages/OrganizationChallengesAdminPage.tsx'
-import OrganizationEventsAdminPage from './pages/OrganizationEventsAdminPage.tsx'
-import OrganizationFamilyPage from './pages/OrganizationFamilyPage.tsx'
-import OrganizationSubmissionsPage from './pages/OrganizationSubmissionsPage.tsx'
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+} from 'react-router-dom'
+
+import { AuthProvider, useAuth } from './auth/AuthProvider'
+import ProtectedRoute from './auth/ProtectedRoute'
+
+import OrganizationLayout from './components/OrganizationLayout'
+
+import LoginPage from './pages/LoginPage'
+import OrganizationsPage from './pages/OrganizationsPage'
+import OrganizationPage from './pages/OrganizationPage'
+import OrganizationFamilyPage from './pages/OrganizationFamilyPage'
+import OrganizationEventPage from './pages/OrganizationEventPage'
+import OrganizationChallengesAdminPage from './pages/OrganizationChallengesAdminPage'
+import OrganizationEventsAdminPage from './pages/OrganizationEventsAdminPage'
+import OrganizationSubmissionsPage from './pages/OrganizationSubmissionsPage'
+
 import './App.css'
 
 const queryClient = new QueryClient()
@@ -18,13 +28,14 @@ function AppRoutes() {
   const { loading } = useAuth()
 
   if (loading) {
-    return <div className="status-message">Loading session…</div>
+    return <div className="page-status">Loading session...</div>
   }
 
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+
         <Route
           path="/organizations"
           element={
@@ -33,62 +44,58 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/organizations/:organizationId"
           element={
             <ProtectedRoute>
-              <OrganizationPage />
+              <OrganizationLayout />
             </ProtectedRoute>
           }
-        />
+        >
+          <Route index element={<OrganizationPage />} />
+
+          <Route
+            path="families/:familyId"
+            element={<OrganizationFamilyPage />}
+          />
+
+          <Route
+            path="events/:eventId"
+            element={<OrganizationEventPage />}
+          />
+
+          <Route
+            path="admin/challenges"
+            element={<OrganizationChallengesAdminPage />}
+          />
+
+          <Route
+            path="admin/events"
+            element={<OrganizationEventsAdminPage />}
+          />
+
+          <Route
+            path="admin/submissions"
+            element={<OrganizationSubmissionsPage />}
+          />
+        </Route>
+
         <Route
-          path="/organizations/:organizationId/families/:familyId"
-          element={
-            <ProtectedRoute>
-              <OrganizationFamilyPage />
-            </ProtectedRoute>
-          }
+          path="/"
+          element={<Navigate to="/organizations" replace />}
         />
+
         <Route
-          path="/organizations/:organizationId/events/:eventId"
-          element={
-            <ProtectedRoute>
-              <OrganizationEventPage />
-            </ProtectedRoute>
-          }
+          path="*"
+          element={<Navigate to="/organizations" replace />}
         />
-        <Route
-          path="/organizations/:organizationId/admin/submissions"
-          element={
-            <ProtectedRoute>
-              <OrganizationSubmissionsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/organizations/:organizationId/admin/events"
-          element={
-            <ProtectedRoute>
-              <OrganizationEventsAdminPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/organizations/:organizationId/admin/challenges"
-          element={
-            <ProtectedRoute>
-              <OrganizationChallengesAdminPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/" element={<Navigate to="/organizations" replace />} />
-        <Route path="*" element={<Navigate to="/organizations" replace />} />
       </Routes>
     </BrowserRouter>
   )
 }
 
-function App() {
+export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -97,5 +104,3 @@ function App() {
     </QueryClientProvider>
   )
 }
-
-export default App

@@ -1,305 +1,329 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
 import {
-  getOrganization,
+  Link,
+  useOutletContext,
+  useParams,
+} from 'react-router-dom'
+
+import {
   getOrganizationChallenges,
   getOrganizationEvents,
   getOrganizationLeaderboard,
   getOrganizationMyFamilies,
   organizationQueryKeys,
 } from '../api/organizations'
-import { useAuth } from '../auth/AuthProvider'
 
-function formatDateTime(value: string) {
-  const date = new Date(value)
+import {
+  getOrganizationPendingSubmissions,
+} from '../api/submissions'
 
-  if (Number.isNaN(date.getTime())) {
-    return value
-  }
+import type {
+  OrganizationLayoutContext,
+} from '../components/OrganizationLayout'
 
+function formatDate(value: string) {
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
-  }).format(date)
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback
+  }).format(new Date(value))
 }
 
 export default function OrganizationPage() {
   const { organizationId } = useParams()
-  const navigate = useNavigate()
-  const { user, signOut } = useAuth()
-  const [currentTime] = useState(() => Date.now())
 
-  const organizationQuery = useQuery({
-    queryKey: organizationId ? organizationQueryKeys.detail(organizationId) : organizationQueryKeys.detail(''),
-    queryFn: () => getOrganization(organizationId ?? ''),
-    enabled: Boolean(organizationId),
-  })
+  const {
+    organization,
+    isAdmin,
+  } = useOutletContext<OrganizationLayoutContext>()
 
   const familiesQuery = useQuery({
-    queryKey: organizationId ? organizationQueryKeys.myFamilies(organizationId) : organizationQueryKeys.myFamilies(''),
+    queryKey: organizationQueryKeys.myFamilies(organizationId ?? ''),
     queryFn: () => getOrganizationMyFamilies(organizationId ?? ''),
     enabled: Boolean(organizationId),
   })
 
   const challengesQuery = useQuery({
-    queryKey: organizationId ? organizationQueryKeys.challenges(organizationId) : organizationQueryKeys.challenges(''),
+    queryKey: organizationQueryKeys.challenges(organizationId ?? ''),
     queryFn: () => getOrganizationChallenges(organizationId ?? ''),
     enabled: Boolean(organizationId),
   })
 
   const eventsQuery = useQuery({
-    queryKey: organizationId ? organizationQueryKeys.events(organizationId) : organizationQueryKeys.events(''),
+    queryKey: organizationQueryKeys.events(organizationId ?? ''),
     queryFn: () => getOrganizationEvents(organizationId ?? ''),
     enabled: Boolean(organizationId),
   })
 
   const leaderboardQuery = useQuery({
-    queryKey: organizationId ? organizationQueryKeys.leaderboard(organizationId) : organizationQueryKeys.leaderboard(''),
+    queryKey: organizationQueryKeys.leaderboard(organizationId ?? ''),
     queryFn: () => getOrganizationLeaderboard(organizationId ?? ''),
     enabled: Boolean(organizationId),
   })
 
-  const isAdmin = organizationQuery.data?.membership_role === 'admin'
+  const pendingQuery = useQuery({
+    queryKey: organizationQueryKeys.pendingSubmissions(
+      organizationId ?? '',
+    ),
+    queryFn: () =>
+      getOrganizationPendingSubmissions(organizationId ?? ''),
+    enabled: Boolean(organizationId && isAdmin),
+  })
 
-  const activeChallenges = (challengesQuery.data ?? []).filter((challenge) => challenge.active)
-  const upcomingEvents = (eventsQuery.data ?? [])
-    .filter((event) => new Date(event.starts_at).getTime() >= currentTime)
-    .slice()
-    .sort((firstEvent, secondEvent) => new Date(firstEvent.starts_at).getTime() - new Date(secondEvent.starts_at).getTime())
+  const families = familiesQuery.data ?? []
 
-  const handleLogout = async () => {
-    try {
-      await signOut()
-    } catch (logoutError) {
-      console.error('Sign out failed:', logoutError)
-    }
-  }
+  const challenges = (challengesQuery.data ?? [])
+    .filter((challenge) => challenge.active)
+
+  const events = (eventsQuery.data ?? [])
+    .filter(
+      (event) =>
+        new Date(event.starts_at).getTime() >= Date.now(),
+    )
+    .sort(
+      (a, b) =>
+        new Date(a.starts_at).getTime() -
+        new Date(b.starts_at).getTime(),
+    )
+
+  const leaderboard = leaderboardQuery.data ?? []
+  const pending = pendingQuery.data ?? []
+
+  const firstFamily = families[0]
+
+  const familyRanking = firstFamily
+    ? leaderboard.findIndex(
+        (entry) => entry.id === firstFamily.id,
+      ) + 1
+    : 0
+
+  const familyPoints = firstFamily
+    ? leaderboard.find(
+        (entry) => entry.id === firstFamily.id,
+      )?.points ?? 0
+    : 0
 
   return (
-    <main className="organizations-shell organization-dashboard-shell">
-      <section className="organization-dashboard-header-card">
+    <>
+      <header className="page-header">
         <div>
-          <p className="eyebrow">Authenticated</p>
-          <h1>{organizationQuery.data?.name ?? 'Organization dashboard'}</h1>
-          <p className="organization-user">{user?.email ?? 'Signed in user'}</p>
+          <h1>{organization.name}</h1>
+          <p>/{organization.slug}</p>
         </div>
-        <div className="organization-dashboard-header-actions">
-          {isAdmin ? (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => navigate(`/organizations/${organizationId}/admin/challenges`)}
-              >
-                Manage challenges
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => navigate(`/organizations/${organizationId}/admin/events`)}
-              >
-                Manage events
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => navigate(`/organizations/${organizationId}/admin/submissions`)}
-              >
-                Review submissions
-              </button>
-            </>
-          ) : null}
-          <button type="button" className="secondary-button" onClick={() => navigate('/organizations')}>
-            Back to organizations
-          </button>
-          <button type="button" className="logout-button" onClick={handleLogout}>
-            Log out
-          </button>
-        </div>
-      </section>
 
-      <section className="organization-dashboard-summary-card">
-        <p className="eyebrow">Organization</p>
-        {organizationQuery.isPending ? (
-          <p className="status-message status-message-inline">Loading organization…</p>
-        ) : null}
+        <span className="badge">
+          {isAdmin ? 'Admin' : 'Member'}
+        </span>
+      </header>
 
-        {!organizationQuery.isPending && organizationQuery.error ? (
-          <p className="state-message error-state">
-            {getErrorMessage(organizationQuery.error, 'Failed to load organization.')}
-          </p>
-        ) : null}
+      {isAdmin ? (
+        <>
+          <section className="stat-grid">
+            <StatCard
+              value={challenges.length}
+              label="Active challenges"
+            />
 
-        {!organizationQuery.isPending && !organizationQuery.error ? (
-          <>
-            <h2>{organizationQuery.data?.name}</h2>
-            <p className="organization-id">/{organizationQuery.data?.slug}</p>
-            <p className="organization-created-at">Organization ID: {organizationId}</p>
-          </>
-        ) : null}
-      </section>
+            <StatCard
+              value={events.length}
+              label="Upcoming events"
+            />
 
-      <section className="organization-dashboard-grid" aria-live="polite">
-        <article className="dashboard-section-card">
-          <div className="dashboard-section-header">
-            <div>
-              <p className="eyebrow">Family</p>
-              <h2>Your family groups</h2>
-            </div>
-          </div>
+            <StatCard
+              value={pending.length}
+              label="Pending submissions"
+            />
+          </section>
 
-          {familiesQuery.isPending ? (
-            <p className="status-message status-message-inline">Loading families…</p>
-          ) : null}
+          <section className="dashboard-grid">
+            <div className="card">
+              <div className="card-header">
+                <h2>Submission queue</h2>
 
-          {!familiesQuery.isPending && familiesQuery.error ? (
-            <p className="state-message error-state">
-              {getErrorMessage(familiesQuery.error, 'Failed to load your families.')}
-            </p>
-          ) : null}
-
-          {!familiesQuery.isPending && !familiesQuery.error && (familiesQuery.data?.length ?? 0) === 0 ? (
-            <p className="state-message empty-state">You are not assigned to a family in this organization yet.</p>
-          ) : null}
-
-          {!familiesQuery.isPending && !familiesQuery.error && (familiesQuery.data?.length ?? 0) > 0 ? (
-            <div className="dashboard-card-list">
-              {familiesQuery.data?.map((family) => (
-                <button
-                  key={family.id}
-                  type="button"
-                  className="dashboard-card button-card"
-                  onClick={() => navigate(`/organizations/${organizationId}/families/${family.id}`)}
+                <Link
+                  to={`/organizations/${organizationId}/admin/submissions`}
                 >
-                  <h3>{family.name}</h3>
-                  <p className="organization-id">{family.id}</p>
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </article>
+                  View all
+                </Link>
+              </div>
 
-        <article className="dashboard-section-card">
-          <div className="dashboard-section-header">
-            <div>
-              <p className="eyebrow">Challenges</p>
-              <h2>Active challenges</h2>
-            </div>
-          </div>
+              {pending.slice(0, 5).map((submission) => (
+                <div className="list-row" key={submission.id}>
+                  <div>
+                    <strong>
+                      {submission.challenge?.title ??
+                        submission.challenge_title ??
+                        'Challenge submission'}
+                    </strong>
 
-          {challengesQuery.isPending ? (
-            <p className="status-message status-message-inline">Loading challenges…</p>
-          ) : null}
-
-          {!challengesQuery.isPending && challengesQuery.error ? (
-            <p className="state-message error-state">
-              {getErrorMessage(challengesQuery.error, 'Failed to load challenges.')}
-            </p>
-          ) : null}
-
-          {!challengesQuery.isPending && !challengesQuery.error && activeChallenges.length === 0 ? (
-            <p className="state-message empty-state">No active challenges are available right now.</p>
-          ) : null}
-
-          {!challengesQuery.isPending && !challengesQuery.error && activeChallenges.length > 0 ? (
-            <div className="dashboard-card-list">
-              {activeChallenges.map((challenge) => (
-                <article key={challenge.id} className="dashboard-card dashboard-info-card">
-                  <div className="dashboard-card-title-row">
-                    <h3>{challenge.title}</h3>
-                    <span className="points-pill">{challenge.points} points</span>
+                    <p>
+                      {submission.family?.name ??
+                        submission.family_name ??
+                        'Family'}
+                    </p>
                   </div>
-                  {challenge.description ? <p>{challenge.description}</p> : <p className="muted-text">No description provided.</p>}
-                </article>
+
+                  <span>Review →</span>
+                </div>
               ))}
+
+              {pending.length === 0 && (
+                <p className="muted">
+                  No submissions waiting for review.
+                </p>
+              )}
             </div>
-          ) : null}
-        </article>
 
-        <article className="dashboard-section-card">
-          <div className="dashboard-section-header">
-            <div>
-              <p className="eyebrow">Events</p>
-              <h2>Upcoming events</h2>
-            </div>
-          </div>
+            <EventsCard
+              organizationId={organizationId ?? ''}
+              events={events}
+            />
+          </section>
 
-          {eventsQuery.isPending ? (
-            <p className="status-message status-message-inline">Loading events…</p>
-          ) : null}
+          <LeaderboardCard leaderboard={leaderboard} />
+        </>
+      ) : (
+        <>
+          <section className="stat-grid">
+            <StatCard
+              value={firstFamily?.name ?? '—'}
+              label="Your family"
+            />
 
-          {!eventsQuery.isPending && eventsQuery.error ? (
-            <p className="state-message error-state">{getErrorMessage(eventsQuery.error, 'Failed to load events.')}</p>
-          ) : null}
+            <StatCard
+              value={familyPoints}
+              label="Family points"
+            />
 
-          {!eventsQuery.isPending && !eventsQuery.error && upcomingEvents.length === 0 ? (
-            <p className="state-message empty-state">No upcoming events are scheduled.</p>
-          ) : null}
+            <StatCard
+              value={
+                familyRanking
+                  ? `#${familyRanking}`
+                  : '—'
+              }
+              label="Family rank"
+            />
+          </section>
 
-          {!eventsQuery.isPending && !eventsQuery.error && upcomingEvents.length > 0 ? (
-            <div className="dashboard-card-list">
-              {upcomingEvents.map((event) => {
-                const startsAt = formatDateTime(event.starts_at)
-                const endsAt = event.ends_at ? formatDateTime(event.ends_at) : null
+          <section className="dashboard-grid">
+            <div className="card">
+              <div className="card-header">
+                <h2>Active challenges</h2>
 
-                return (
-                  <button
-                    key={event.id}
-                    type="button"
-                    className="dashboard-card dashboard-info-card button-card"
-                    onClick={() => navigate(`/organizations/${organizationId}/events/${event.id}`)}
+                {firstFamily && (
+                  <Link
+                    to={`/organizations/${organizationId}/families/${firstFamily.id}`}
                   >
-                    <h3>{event.name}</h3>
-                    {event.description ? <p>{event.description}</p> : <p className="muted-text">No description provided.</p>}
-                    <p className="dashboard-meta">Starts {startsAt}</p>
-                    {endsAt ? <p className="dashboard-meta">Ends {endsAt}</p> : null}
-                  </button>
-                )
-              })}
-            </div>
-          ) : null}
-        </article>
+                    Open family
+                  </Link>
+                )}
+              </div>
 
-        <article className="dashboard-section-card">
-          <div className="dashboard-section-header">
-            <div>
-              <p className="eyebrow">Leaderboard</p>
-              <h2>Family standings</h2>
+              {challenges.slice(0, 5).map((challenge) => (
+                <div className="list-row" key={challenge.id}>
+                  <div>
+                    <strong>{challenge.title}</strong>
+                    <p>
+                      {challenge.description ??
+                        'No description'}
+                    </p>
+                  </div>
+
+                  <span>{challenge.points} pts</span>
+                </div>
+              ))}
             </div>
+
+            <EventsCard
+              organizationId={organizationId ?? ''}
+              events={events}
+            />
+          </section>
+
+          <LeaderboardCard leaderboard={leaderboard} />
+        </>
+      )}
+    </>
+  )
+}
+
+function StatCard({
+  value,
+  label,
+}: {
+  value: string | number
+  label: string
+}) {
+  return (
+    <div className="stat-card">
+      <strong>{value}</strong>
+      <span>{label}</span>
+    </div>
+  )
+}
+
+function EventsCard({
+  organizationId,
+  events,
+}: {
+  organizationId: string
+  events: {
+    id: string
+    name: string
+    starts_at: string
+  }[]
+}) {
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h2>Upcoming events</h2>
+      </div>
+
+      {events.slice(0, 5).map((event) => (
+        <Link
+          className="list-row clickable-row"
+          key={event.id}
+          to={`/organizations/${organizationId}/events/${event.id}`}
+        >
+          <div>
+            <strong>{event.name}</strong>
+            <p>{formatDate(event.starts_at)}</p>
           </div>
 
-          {leaderboardQuery.isPending ? (
-            <p className="status-message status-message-inline">Loading leaderboard…</p>
-          ) : null}
+          <span>→</span>
+        </Link>
+      ))}
 
-          {!leaderboardQuery.isPending && leaderboardQuery.error ? (
-            <p className="state-message error-state">
-              {getErrorMessage(leaderboardQuery.error, 'Failed to load the leaderboard.')}
-            </p>
-          ) : null}
+      {events.length === 0 && (
+        <p className="muted">No upcoming events.</p>
+      )}
+    </div>
+  )
+}
 
-          {!leaderboardQuery.isPending && !leaderboardQuery.error && (leaderboardQuery.data?.length ?? 0) === 0 ? (
-            <p className="state-message empty-state">No leaderboard entries are available yet.</p>
-          ) : null}
+function LeaderboardCard({
+  leaderboard,
+}: {
+  leaderboard: {
+    id: string
+    name: string
+    points: number
+  }[]
+}) {
+  return (
+    <section className="card">
+      <div className="card-header">
+        <h2>Leaderboard</h2>
+      </div>
 
-          {!leaderboardQuery.isPending && !leaderboardQuery.error && (leaderboardQuery.data?.length ?? 0) > 0 ? (
-            <ol className="leaderboard-list">
-              {leaderboardQuery.data?.map((entry, index) => (
-                <li key={entry.id} className="leaderboard-row">
-                  <span className="leaderboard-rank">{index + 1}</span>
-                  <span className="leaderboard-name">{entry.name}</span>
-                  <span className="leaderboard-points">{entry.points}</span>
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </article>
-      </section>
-    </main>
+      {leaderboard.slice(0, 5).map((family, index) => (
+        <div className="list-row" key={family.id}>
+          <strong>
+            {index + 1}. {family.name}
+          </strong>
+
+          <span>{family.points} pts</span>
+        </div>
+      ))}
+    </section>
   )
 }

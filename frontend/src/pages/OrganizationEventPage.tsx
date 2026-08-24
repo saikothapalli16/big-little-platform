@@ -1,109 +1,86 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router-dom'
-import { getOrganization, getOrganizationEvent, organizationQueryKeys } from '../api/organizations'
-import { useAuth } from '../auth/AuthProvider'
+import {
+  useOutletContext,
+  useParams,
+} from 'react-router-dom'
 
-function formatDateTime(value: string) {
-  const date = new Date(value)
+import {
+  getOrganizationEvent,
+  organizationQueryKeys,
+} from '../api/organizations'
 
-  if (Number.isNaN(date.getTime())) {
-    return value
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date)
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback
-}
+import type {
+  OrganizationLayoutContext,
+} from '../components/OrganizationLayout'
 
 export default function OrganizationEventPage() {
   const { organizationId, eventId } = useParams()
-  const navigate = useNavigate()
-  const { user, signOut } = useAuth()
 
-  const organizationQuery = useQuery({
-    queryKey: organizationId ? organizationQueryKeys.detail(organizationId) : organizationQueryKeys.detail(''),
-    queryFn: () => getOrganization(organizationId ?? ''),
-    enabled: Boolean(organizationId),
-  })
+  const { organization } =
+    useOutletContext<OrganizationLayoutContext>()
 
   const eventQuery = useQuery({
-    queryKey:
-      organizationId && eventId ? organizationQueryKeys.eventDetail(organizationId, eventId) : organizationQueryKeys.eventDetail('', ''),
-    queryFn: () => getOrganizationEvent(organizationId ?? '', eventId ?? ''),
+    queryKey: organizationQueryKeys.eventDetail(
+      organizationId ?? '',
+      eventId ?? '',
+    ),
+
+    queryFn: () =>
+      getOrganizationEvent(
+        organizationId ?? '',
+        eventId ?? '',
+      ),
+
     enabled: Boolean(organizationId && eventId),
   })
 
-  const handleLogout = async () => {
-    try {
-      await signOut()
-    } catch (logoutError) {
-      console.error('Sign out failed:', logoutError)
-    }
+  if (eventQuery.isPending) {
+    return <p>Loading event...</p>
   }
 
+  if (!eventQuery.data) {
+    return <p>Event not found.</p>
+  }
+
+  const event = eventQuery.data
+
   return (
-    <main className="organizations-shell organization-dashboard-shell">
-      <section className="organization-dashboard-header-card">
+    <>
+      <header className="page-header">
         <div>
-          <p className="eyebrow">Event</p>
-          <h1>{eventQuery.data?.name ?? organizationQuery.data?.name ?? 'Event details'}</h1>
-          <p className="organization-user">{user?.email ?? 'Signed in user'}</p>
+          <h1>{event.name}</h1>
+          <p>{organization.name}</p>
         </div>
-        <div className="organization-dashboard-header-actions">
-          <button type="button" className="secondary-button" onClick={() => navigate(`/organizations/${organizationId}`)}>
-            Back to dashboard
-          </button>
-          <button type="button" className="secondary-button" onClick={handleLogout}>
-            Log out
-          </button>
-        </div>
-      </section>
+      </header>
 
-      <section className="organization-dashboard-summary-card">
-        <p className="eyebrow">Organization</p>
-        {organizationQuery.isPending ? <p className="status-message status-message-inline">Loading organization…</p> : null}
-        {!organizationQuery.isPending && organizationQuery.error ? (
-          <p className="state-message error-state">{getErrorMessage(organizationQuery.error, 'Failed to load organization.')}</p>
-        ) : null}
-        {!organizationQuery.isPending && !organizationQuery.error ? (
+      <section className="card event-details">
+        <h2>{event.name}</h2>
+
+        <p>
+          {event.description ??
+            'No description provided.'}
+        </p>
+
+        <hr />
+
+        <strong>Starts</strong>
+        <p>
+          {new Date(
+            event.starts_at,
+          ).toLocaleString()}
+        </p>
+
+        {event.ends_at && (
           <>
-            <h2>{organizationQuery.data?.name}</h2>
-            <p className="organization-id">/{organizationQuery.data?.slug}</p>
+            <strong>Ends</strong>
+            <p>
+              {new Date(
+                event.ends_at,
+              ).toLocaleString()}
+            </p>
           </>
-        ) : null}
+        )}
       </section>
-
-      <section className="organization-dashboard-grid" aria-live="polite">
-        <article className="dashboard-section-card event-detail-card">
-          <div className="dashboard-section-header">
-            <div>
-              <p className="eyebrow">Details</p>
-              <h2>Event information</h2>
-            </div>
-          </div>
-
-          {eventQuery.isPending ? <p className="status-message status-message-inline">Loading event…</p> : null}
-
-          {!eventQuery.isPending && eventQuery.error ? (
-            <p className="state-message error-state">{getErrorMessage(eventQuery.error, 'Failed to load event.')}</p>
-          ) : null}
-
-          {!eventQuery.isPending && !eventQuery.error && eventQuery.data ? (
-            <>
-              <h3>{eventQuery.data.name}</h3>
-              {eventQuery.data.description ? <p>{eventQuery.data.description}</p> : <p className="muted-text">No description provided.</p>}
-              <p className="dashboard-meta">Starts {formatDateTime(eventQuery.data.starts_at)}</p>
-              {eventQuery.data.ends_at ? <p className="dashboard-meta">Ends {formatDateTime(eventQuery.data.ends_at)}</p> : null}
-              <p className="organization-created-at">Event ID: {eventId}</p>
-            </>
-          ) : null}
-        </article>
-      </section>
-    </main>
+    </>
   )
 }
